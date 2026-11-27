@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.FlightTakeoff
@@ -29,12 +31,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.livedata.observeAsState
+import com.example.travelapp.data.GamificationRules
+import com.example.travelapp.data.model.Badge
 import com.example.travelapp.data.model.Settings
 import com.example.travelapp.data.model.Trip
 import androidx.core.content.FileProvider
@@ -43,7 +48,12 @@ import com.example.travelapp.viewmodel.AppViewModel
 import java.io.File
 
 @Composable
-fun ProfileScreen(viewModel: AppViewModel, onLogout: () -> Unit, onTripClick: (Int) -> Unit = {}) {
+fun ProfileScreen(
+    viewModel: AppViewModel,
+    onLogout: () -> Unit,
+    onTripClick: (Int) -> Unit = {},
+    onLeaderboardClick: () -> Unit = {}
+) {
     val currentUser by viewModel.currentUser.collectAsState()
     if (currentUser == null) return
 
@@ -56,7 +66,8 @@ fun ProfileScreen(viewModel: AppViewModel, onLogout: () -> Unit, onTripClick: (I
             viewModel = viewModel,
             onEditClick = { editMode = true },
             onLogout = onLogout,
-            onTripClick = onTripClick
+            onTripClick = onTripClick,
+            onLeaderboardClick = onLeaderboardClick
         )
     }
 }
@@ -67,7 +78,8 @@ private fun ViewProfileContent(
     viewModel: AppViewModel,
     onEditClick: () -> Unit,
     onLogout: () -> Unit,
-    onTripClick: (Int) -> Unit
+    onTripClick: (Int) -> Unit,
+    onLeaderboardClick: () -> Unit
 ) {
     val user by viewModel.currentUser.collectAsState()
     val trips by viewModel.getTripsForCurrentUser().observeAsState(emptyList())
@@ -112,6 +124,11 @@ private fun ViewProfileContent(
         TextButton(onClick = onLogout) {
             Text("Logout", color = MaterialTheme.colorScheme.error)
         }
+
+        Spacer(modifier = Modifier.height(24.dp))
+        HorizontalDivider()
+        Spacer(modifier = Modifier.height(16.dp))
+        GamificationSection(viewModel = viewModel, onLeaderboardClick = onLeaderboardClick)
 
         if (trips.isNotEmpty()) {
             Spacer(modifier = Modifier.height(24.dp))
@@ -477,6 +494,239 @@ private fun TripGridItem(trip: Trip, modifier: Modifier = Modifier, onClick: () 
             modifier = Modifier.padding(6.dp),
             maxLines = 2
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GamificationSection(
+    viewModel: AppViewModel,
+    onLeaderboardClick: () -> Unit
+) {
+    val stats by viewModel.currentStats.collectAsState()
+    val earned by viewModel.earnedBadges.collectAsState()
+    val allBadges by viewModel.allBadges.collectAsState()
+    val friends by viewModel.friends.collectAsState()
+    val photoCount by viewModel.photoCount.collectAsState()
+    val destinationCount by viewModel.destinationCount.collectAsState()
+
+    val points = stats?.points ?: 0
+    val level = stats?.level ?: 1
+    val pointsIntoLevel = points % 100
+    val earnedIds = earned.map { it.id }.toSet()
+
+    // badge selezionato: apre il bottom sheet con la spiegazione di come ottenerlo
+    var selectedBadge by remember { mutableStateOf<Badge?>(null) }
+    selectedBadge?.let { badge ->
+        val progress = GamificationRules.progressFor(
+            badgeId = badge.id,
+            trips = stats?.totalTrips ?: 0,
+            photos = photoCount,
+            friends = friends.size,
+            points = points,
+            destinations = destinationCount
+        )
+        BadgeDetailSheet(
+            badge = badge,
+            isEarned = badge.id in earnedIds,
+            progress = progress,
+            onDismiss = { selectedBadge = null }
+        )
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Progressi",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TextButton(onClick = onLeaderboardClick) {
+                Icon(Icons.Default.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Classifica")
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Livello $level",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        "$points punti",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { pointsIntoLevel / 100f },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${100 - pointsIntoLevel} punti al livello ${level + 1}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "Badge (${earned.size}/${allBadges.size})",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.align(Alignment.Start)
+        )
+        Spacer(Modifier.height(8.dp))
+        BadgeRow(allBadges = allBadges, earnedIds = earnedIds, onBadgeClick = { selectedBadge = it })
+    }
+}
+
+@Composable
+private fun BadgeRow(allBadges: List<Badge>, earnedIds: Set<Int>, onBadgeClick: (Badge) -> Unit) {
+    if (allBadges.isEmpty()) return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        allBadges.forEach { badge ->
+            val isEarned = badge.id in earnedIds
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .width(72.dp)
+                    .clickable { onBadgeClick(badge) }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isEarned) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = badge.iconName,
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.alpha(if (isEarned) 1f else 0.3f)
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    badge.name,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    color = if (isEarned) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BadgeDetailSheet(
+    badge: Badge,
+    isEarned: Boolean,
+    progress: Pair<Int, Int>?,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 48.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(80.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isEarned) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = badge.iconName,
+                    style = MaterialTheme.typography.displaySmall,
+                    modifier = Modifier.alpha(if (isEarned) 1f else 0.3f)
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(badge.name, style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Come ottenerlo: ${badge.description}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // ricompensa in punti dello sblocco
+            val reward = GamificationRules.rewardPoints(badge.id)
+            if (reward > 0) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = if (isEarned) "Ricompensa ottenuta: +$reward punti"
+                           else "Ricompensa: +$reward punti",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            // progresso parziale: mostrato solo se il badge non e' ancora sbloccato
+            if (!isEarned && progress != null) {
+                val (current, target) = progress
+                val shown = current.coerceAtMost(target)
+                Spacer(Modifier.height(16.dp))
+                LinearProgressIndicator(
+                    progress = { if (target > 0) shown / target.toFloat() else 0f },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "$shown / $target",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+            AssistChip(
+                onClick = {},
+                enabled = false,
+                label = { Text(if (isEarned) "Sbloccato" else "Da sbloccare") },
+                leadingIcon = {
+                    Text(if (isEarned) "✅" else "🔒", style = MaterialTheme.typography.labelLarge)
+                }
+            )
+        }
     }
 }
 

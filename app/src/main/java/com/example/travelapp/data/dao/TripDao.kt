@@ -3,6 +3,7 @@ package com.example.travelapp.data.dao
 import androidx.lifecycle.LiveData
 import androidx.room.*
 import com.example.travelapp.data.model.Trip
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TripDao {
@@ -18,6 +19,17 @@ interface TripDao {
 
     @Query("SELECT * FROM trips ORDER BY startDate DESC")
     fun getAllTrips(): LiveData<List<Trip>>
+
+    // conteggio viaggi creati dall'utente (owner): serve per il ricalcolo retroattivo dei punti
+    @Query("SELECT COUNT(*) FROM trips WHERE userId = :userId")
+    suspend fun countTripsByUser(userId: Int): Int
+
+    // destinazioni diverse visitate: serve per il badge "Giramondo"
+    @Query("SELECT COUNT(DISTINCT destination) FROM trips WHERE userId = :userId")
+    suspend fun countDistinctDestinations(userId: Int): Int
+
+    @Query("SELECT COUNT(DISTINCT destination) FROM trips WHERE userId = :userId")
+    fun countDistinctDestinationsFlow(userId: Int): Flow<Int>
 
     @Query("SELECT * FROM trips WHERE id = :tripId")
     fun getTripById(tripId: Int): LiveData<Trip>

@@ -36,6 +36,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun friendRequestDao(): FriendRequestDao
     abstract fun tripParticipantDao(): TripParticipantDao
     abstract fun tripPhotoDao(): TripPhotoDao
+    abstract fun userStatsDao(): UserStatsDao
+    abstract fun badgeDao(): BadgeDao
+    abstract fun userBadgeDao(): UserBadgeDao
 
     companion object {
         @Volatile private var INSTANCE: AppDatabase? = null

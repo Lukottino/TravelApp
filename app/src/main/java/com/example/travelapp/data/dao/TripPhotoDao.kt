@@ -18,4 +18,12 @@ interface TripPhotoDao {
 
     @Query("SELECT * FROM trip_photos WHERE tripId = :tripId ORDER BY addedAt ASC")
     fun getPhotosForTrip(tripId: Int): Flow<List<TripPhoto>>
+
+    // conteggio foto caricate da un utente: serve per il badge "Fotografo"
+    @Query("SELECT COUNT(*) FROM trip_photos WHERE addedBy = :userId")
+    suspend fun countByUser(userId: Int): Int
+
+    // versione reattiva: alimenta il progresso del badge nella UI
+    @Query("SELECT COUNT(*) FROM trip_photos WHERE addedBy = :userId")
+    fun countByUserFlow(userId: Int): Flow<Int>
 }

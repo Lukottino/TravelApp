@@ -14,7 +14,10 @@ class AppRepository(
     private val friendshipDao: FriendshipDao,
     private val friendRequestDao: FriendRequestDao,
     private val tripParticipantDao: TripParticipantDao,
-    private val tripPhotoDao: TripPhotoDao
+    private val tripPhotoDao: TripPhotoDao,
+    private val userStatsDao: UserStatsDao,
+    private val badgeDao: BadgeDao,
+    private val userBadgeDao: UserBadgeDao
 ) {
 
     // --- Trips ---
@@ -81,4 +84,29 @@ class AppRepository(
     fun getParticipants(tripId: Int): Flow<List<User>> = tripParticipantDao.getParticipants(tripId)
     suspend fun insertParticipant(participant: TripParticipant) = tripParticipantDao.insert(participant)
     suspend fun removeParticipant(tripId: Int, userId: Int) = tripParticipantDao.removeParticipant(tripId, userId)
+
+    // --- Gamification ---
+    fun getStats(userId: Int): Flow<UserStats?> = userStatsDao.getStats(userId)
+    suspend fun getStatsOnce(userId: Int): UserStats? = userStatsDao.getStatsOnce(userId)
+    suspend fun insertStats(stats: UserStats) = userStatsDao.insert(stats)
+    suspend fun updateStats(stats: UserStats) = userStatsDao.update(stats)
+
+    val allBadges: Flow<List<Badge>> = badgeDao.getAllBadges()
+    suspend fun insertBadge(badge: Badge) = badgeDao.insertBadge(badge)
+
+    fun getBadgesForUser(userId: Int): Flow<List<Badge>> = userBadgeDao.getBadgesForUser(userId)
+    suspend fun getEarnedBadgeIds(userId: Int): List<Int> = userBadgeDao.getEarnedBadgeIds(userId)
+    suspend fun insertUserBadge(userBadge: UserBadge): Long = userBadgeDao.insertUserBadge(userBadge)
+
+    // conteggi per le soglie dei badge
+    suspend fun countPhotosByUser(userId: Int): Int = tripPhotoDao.countByUser(userId)
+    fun countPhotosByUserFlow(userId: Int): Flow<Int> = tripPhotoDao.countByUserFlow(userId)
+    suspend fun countFriends(userId: Int): Int = friendshipDao.countFriends(userId)
+    suspend fun countTripsByUser(userId: Int): Int = tripDao.countTripsByUser(userId)
+    suspend fun countDistinctDestinations(userId: Int): Int = tripDao.countDistinctDestinations(userId)
+    fun countDistinctDestinationsFlow(userId: Int): Flow<Int> = tripDao.countDistinctDestinationsFlow(userId)
+
+    // classifica tra amici
+    fun getLeaderboard(userId: Int): Flow<List<LeaderboardEntry>> = friendshipDao.getLeaderboard(userId)
+
 }
